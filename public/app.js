@@ -560,7 +560,7 @@ function renderMentions() {
   $('mention-list').innerHTML = items.map((p, i) => `
     <div class="mention-item ${i === 0 ? 'on' : ''}" data-i="${i}">
       ${avatar(p, 'sm')}
-      <div><div class="nm">${esc(p.name)}</div><div class="al">@${esc((p.aliases && p.aliases[0]) || p.name)}</div></div>
+      <div><div class="nm">${esc(p.name)}</div><div class="al"><bdi>@${esc((p.aliases && p.aliases[0]) || p.name)}</bdi></div></div>
     </div>`).join('');
   $('mention-list').querySelectorAll('.mention-item').forEach((el) => {
     el.addEventListener('mousedown', (ev) => { ev.preventDefault(); pickMention(state.mentions.items[Number(el.dataset.i)]); });
