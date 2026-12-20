@@ -14,7 +14,7 @@
   <div class="login-card">
     <div class="logo-big">و</div>
     <h1>Wasla AI</h1>
-    <p class="sub">غرفة واحدة، كل الموديلات معاك.</p>
+    <p class="sub">واجهة على غرفة «الشركة» في Mojlis.</p>
     <form id="login-form" autocomplete="off">
       <input id="code" type="text" inputmode="text" placeholder="كود الدخول" aria-label="كود الدخول" />
       <button type="submit" id="login-btn">دخول</button>
@@ -28,7 +28,7 @@
     <header class="side-head">
       <div class="brand-mini"><span class="dot">و</span> Wasla AI</div>
       <button id="theme" class="icon-btn" title="الوضع الليلي" aria-label="الوضع الليلي">🌙</button>
-      <button id="new-room" class="icon-btn" title="غرفة جديدة" aria-label="غرفة جديدة">+</button>
+      <button id="refresh" class="icon-btn" title="تحديث" aria-label="تحديث">⟳</button>
     </header>
     <div class="search-wrap">
       <input id="search" placeholder="ابحث في الغرف" aria-label="بحث" />
@@ -41,20 +41,21 @@
     <div class="empty-state" id="empty-state">
       <div class="logo-big small">و</div>
       <h2>اختار غرفة تبدأ</h2>
-      <p>كل غرفة فيها شوية موديلات بيردوا مع بعض على رسايلك.</p>
+      <p>الرسايل هنا هي نفسها اللي في Mojlis.</p>
     </div>
 
     <div class="chat-inner hidden" id="chat-inner">
       <header class="chat-head">
         <button id="back" class="icon-btn only-mobile" aria-label="رجوع">‹</button>
         <div class="room-av" id="room-av"></div>
-        <button class="chat-title" id="open-members" title="أعضاء الغرفة">
+        <div class="chat-title static">
           <div id="room-name">—</div>
           <div id="room-members" class="members">—</div>
-        </button>
+        </div>
         <button id="theme2" class="icon-btn only-mobile" title="الوضع الليلي" aria-label="الوضع الليلي">🌙</button>
       </header>
 
+      <div id="banner" class="banner hidden"></div>
       <div id="messages" class="messages"></div>
 
       <div id="reply-bar" class="reply-bar hidden">
@@ -70,12 +71,11 @@
         <div id="att-preview" class="att-preview"></div>
         <button id="att-cancel" class="icon-btn" aria-label="شيل الملف">✕</button>
       </div>
-      <div id="mention-list" class="mention-list hidden"></div>
 
       <footer class="composer">
         <button id="attach" class="icon-btn attach-btn" title="ارفع صورة أو ملف" aria-label="ارفع صورة أو ملف">📎</button>
         <input id="file-input" type="file" class="hidden" />
-        <textarea id="input" rows="1" placeholder="اكتب رسالة… اكتب @ لمنشن موديل" aria-label="رسالة"></textarea>
+        <textarea id="input" rows="1" placeholder="اكتب رسالة…" aria-label="رسالة"></textarea>
         <button id="send" class="send" aria-label="إرسال">
           <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M2.01 21 23 12 2.01 3 2 10l15 2-15 2z"/></svg>
         </button>
@@ -83,51 +83,6 @@
     </div>
   </main>
 </section>
-
-<!-- members drawer -->
-<div id="members" class="drawer hidden">
-  <div class="drawer-card">
-    <header class="drawer-head">
-      <h3>أعضاء الغرفة</h3>
-      <button id="members-close" class="icon-btn" aria-label="إغلاق">✕</button>
-    </header>
-    <div id="member-list" class="member-list"></div>
-    <div id="invite-box" class="invite-box hidden">
-      <div class="lbl">ابعت اللينك ده للعضو الجديد</div>
-      <div class="invite-link"><input id="invite-link" readonly /><button id="copy-invite" class="ghost sm">نسخ</button></div>
-      <div class="lbl dim">أو يدخل بكود: <b id="invite-code"></b></div>
-    </div>
-    <button id="new-invite" class="primary">دعوة عضو جديد</button>
-    <div id="invite-err" class="login-err"></div>
-  </div>
-</div>
-
-<!-- new room -->
-<div id="modal" class="modal hidden">
-  <div class="modal-card">
-    <h3>غرفة جديدة</h3>
-    <input id="room-name-input" placeholder="اسم الغرفة" />
-    <div class="pick-label">الموديلات في الغرفة</div>
-    <div id="model-picks" class="model-picks"></div>
-    <div class="modal-actions">
-      <button class="ghost" id="modal-cancel">إلغاء</button>
-      <button id="modal-create">إنشاء</button>
-    </div>
-  </div>
-</div>
-
-<!-- name prompt -->
-<div id="name-modal" class="modal hidden">
-  <div class="modal-card">
-    <h3>اسمك إيه؟</h3>
-    <p class="dim sm">الاسم ده هو اللي هيظهر جوه الغرفة.</p>
-    <input id="name-input" placeholder="اكتب اسمك" />
-    <div class="modal-actions">
-      <button id="name-save">تمام</button>
-    </div>
-    <div id="name-err" class="login-err"></div>
-  </div>
-</div>
 
 <script src="/app.js"></script>
 </body>
