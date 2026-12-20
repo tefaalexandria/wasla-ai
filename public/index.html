@@ -16,7 +16,7 @@
     <h1>Wasla AI</h1>
     <p class="sub">غرفة واحدة، كل الموديلات معاك.</p>
     <form id="login-form" autocomplete="off">
-      <input id="code" type="text" inputmode="text" placeholder="كود الغرفة" aria-label="كود الغرفة" />
+      <input id="code" type="text" inputmode="text" placeholder="كود الدخول" aria-label="كود الدخول" />
       <button type="submit" id="login-btn">دخول</button>
     </form>
     <div id="login-err" class="login-err"></div>
@@ -34,7 +34,7 @@
       <input id="search" placeholder="ابحث في الغرف" aria-label="بحث" />
     </div>
     <div id="room-list" class="room-list"></div>
-    <div class="side-foot">الموديلات شغالة مجانًا على Workers AI</div>
+    <div class="side-foot"><span id="me-line">—</span></div>
   </aside>
 
   <main class="chat" id="chat">
@@ -48,10 +48,10 @@
       <header class="chat-head">
         <button id="back" class="icon-btn only-mobile" aria-label="رجوع">‹</button>
         <div class="room-av" id="room-av"></div>
-        <div class="chat-title">
+        <button class="chat-title" id="open-members" title="أعضاء الغرفة">
           <div id="room-name">—</div>
           <div id="room-members" class="members">—</div>
-        </div>
+        </button>
         <button id="theme2" class="icon-btn only-mobile" title="الوضع الليلي" aria-label="الوضع الليلي">🌙</button>
       </header>
 
@@ -76,6 +76,25 @@
   </main>
 </section>
 
+<!-- members drawer -->
+<div id="members" class="drawer hidden">
+  <div class="drawer-card">
+    <header class="drawer-head">
+      <h3>أعضاء الغرفة</h3>
+      <button id="members-close" class="icon-btn" aria-label="إغلاق">✕</button>
+    </header>
+    <div id="member-list" class="member-list"></div>
+    <div id="invite-box" class="invite-box hidden">
+      <div class="lbl">ابعت اللينك ده للعضو الجديد</div>
+      <div class="invite-link"><input id="invite-link" readonly /><button id="copy-invite" class="ghost sm">نسخ</button></div>
+      <div class="lbl dim">أو يدخل بكود: <b id="invite-code"></b></div>
+    </div>
+    <button id="new-invite" class="primary">دعوة عضو جديد</button>
+    <div id="invite-err" class="login-err"></div>
+  </div>
+</div>
+
+<!-- new room -->
 <div id="modal" class="modal hidden">
   <div class="modal-card">
     <h3>غرفة جديدة</h3>
@@ -86,6 +105,19 @@
       <button class="ghost" id="modal-cancel">إلغاء</button>
       <button id="modal-create">إنشاء</button>
     </div>
+  </div>
+</div>
+
+<!-- name prompt -->
+<div id="name-modal" class="modal hidden">
+  <div class="modal-card">
+    <h3>اسمك إيه؟</h3>
+    <p class="dim sm">الاسم ده هو اللي هيظهر جوه الغرفة.</p>
+    <input id="name-input" placeholder="اكتب اسمك" />
+    <div class="modal-actions">
+      <button id="name-save">تمام</button>
+    </div>
+    <div id="name-err" class="login-err"></div>
   </div>
 </div>
 
