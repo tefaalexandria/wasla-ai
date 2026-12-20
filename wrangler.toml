@@ -1,0 +1,21 @@
+name = "wasla-ai"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+
+[ai]
+binding = "AI"
+
+[observability]
+enabled = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "wasla-db"
+database_id = "22c5afc2-ef30-45b5-80fb-fe3ccae5e545"
