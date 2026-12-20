@@ -16,6 +16,8 @@ const state = {
   sending: false,
   filter: '',
   invite: null,
+  attachment: null,
+  mentions: { open: false, items: [], idx: 0 },
 };
 
 /* ---------- api ---------- */
@@ -273,7 +275,15 @@ function bubble(m, byId) {
   } else if (m.status === 'failed') {
     inner += `<div class="failed">مردش على الرسالة <button class="retry" data-retry="${m.id}">جرّب تاني</button></div>`;
   } else {
-    inner += `<div class="body">${linkify(m.body)}</div>`;
+    if (m.attachment) {
+      const a = m.attachment;
+      if ((a.type || '').startsWith('image/')) {
+        inner += `<a href="${esc(a.url)}" target="_blank" rel="noopener"><img class="att-img" src="${esc(a.url)}" alt="${esc(a.name)}" loading="lazy"></a>`;
+      } else {
+        inner += `<a class="att-file" href="${esc(a.url)}" target="_blank" rel="noopener">📄 <span class="n">${esc(a.name)}</span></a>`;
+      }
+    }
+    if (m.body) inner += `<div class="body">${linkify(m.body)}</div>`;
     if (m.links && m.links.length) {
       inner += `<div class="links">${m.links.map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener">قرأ اللينك</a>`).join('')}</div>`;
     }
@@ -310,15 +320,21 @@ $('reply-cancel').addEventListener('click', hideReply);
 async function send() {
   const input = $('input');
   const text = input.value.trim();
-  if (!text || !state.room || state.sending) return;
+  const att = state.attachment;
+  if ((!text && !att) || !state.room || state.sending) return;
   state.sending = true;
   $('send').disabled = true;
   input.value = '';
   autoGrow();
   const replyTo = state.replyTo ? state.replyTo.id : null;
   hideReply();
+  hideMentions();
   try {
-    await api('/rooms/' + state.room.id + '/messages', { method: 'POST', body: { text, replyTo } });
+    await api('/rooms/' + state.room.id + '/messages', {
+      method: 'POST',
+      body: { text, replyTo, attachment: att ? { key: att.key, name: att.name, type: att.type, size: att.size } : null },
+    });
+    clearAttachment();
     await refresh();
     const box = $('messages');
     box.scrollTop = box.scrollHeight;
@@ -333,6 +349,17 @@ async function send() {
 
 $('send').addEventListener('click', send);
 $('input').addEventListener('keydown', (e) => {
+  if (state.mentions.open) {
+    if (e.key === 'ArrowDown') { e.preventDefault(); moveMention(1); return; }
+    if (e.key === 'ArrowUp') { e.preventDefault(); moveMention(-1); return; }
+    if (e.key === 'Enter' || e.key === 'Tab') {
+      e.preventDefault();
+      const p = state.mentions.items[state.mentions.idx];
+      if (p) pickMention(p);
+      return;
+    }
+    if (e.key === 'Escape') { hideMentions(); return; }
+  }
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
 });
 function autoGrow() {
@@ -340,7 +367,8 @@ function autoGrow() {
   t.style.height = 'auto';
   t.style.height = Math.min(t.scrollHeight, 140) + 'px';
 }
-$('input').addEventListener('input', autoGrow);
+$('input').addEventListener('input', () => { autoGrow(); renderMentions(); });
+$('input').addEventListener('click', renderMentions);
 
 async function retry(id) {
   try {
@@ -465,6 +493,107 @@ $('back').addEventListener('click', () => {
   $('app').classList.remove('open');
   stopPoll();
 });
+
+/* ---------- attachments ---------- */
+$('attach').addEventListener('click', () => $('file-input').click());
+$('file-input').addEventListener('change', async (e) => {
+  const f = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  renderAttach({ name: f.name, size: f.size, type: f.type, uploading: true });
+  try {
+    const fd = new FormData();
+    fd.append('file', f);
+    const res = await fetch('/api/upload', { method: 'POST', headers: { 'x-wasla-code': state.code }, body: fd });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'الرفع فشل');
+    state.attachment = data;
+    renderAttach(data);
+  } catch (err) {
+    state.attachment = null;
+    renderAttach(null);
+    alert(err.message);
+  }
+});
+$('att-cancel').addEventListener('click', clearAttachment);
+
+function clearAttachment() {
+  state.attachment = null;
+  renderAttach(null);
+}
+function renderAttach(att) {
+  const bar = $('attach-bar');
+  if (!att) { bar.classList.add('hidden'); $('att-preview').innerHTML = ''; return; }
+  bar.classList.remove('hidden');
+  const isImg = (att.type || '').startsWith('image/');
+  const size = att.size ? Math.round(att.size / 1024) + ' ك.ب' : '';
+  $('att-preview').innerHTML = att.uploading
+    ? `<div class="fname">بيرفع ${esc(att.name)}…</div>`
+    : (isImg && att.url ? `<img src="${esc(att.url)}" alt="">` : '📄') +
+      `<div><div class="fname">${esc(att.name)}</div><div class="fsize">${size}</div></div>`;
+}
+
+/* ---------- mentions ---------- */
+function currentMention() {
+  const t = $('input');
+  const pos = t.selectionStart || 0;
+  const before = t.value.slice(0, pos);
+  const m = before.match(/@([\p{L}\p{N}_-]*)$/u);
+  if (!m) return null;
+  return { start: pos - m[0].length, q: m[1].toLowerCase() };
+}
+function mentionPool() {
+  const pool = [...state.roomMembers];
+  for (const m of state.models) if (!pool.some((p) => p.id === m.id)) pool.push(m);
+  return pool;
+}
+function renderMentions() {
+  const cur = currentMention();
+  if (!cur || !state.room) { hideMentions(); return; }
+  const items = mentionPool().filter((p) => {
+    const names = [p.name, ...(p.aliases || [])].map((x) => String(x).toLowerCase());
+    return !cur.q || names.some((n) => n.startsWith(cur.q) || n.replace(/\s/g, '').startsWith(cur.q));
+  }).slice(0, 6);
+  if (!items.length) { hideMentions(); return; }
+  state.mentions = { open: true, items, idx: 0 };
+  $('mention-list').classList.remove('hidden');
+  $('mention-list').innerHTML = items.map((p, i) => `
+    <div class="mention-item ${i === 0 ? 'on' : ''}" data-i="${i}">
+      ${avatar(p, 'sm')}
+      <div><div class="nm">${esc(p.name)}</div><div class="al">@${esc((p.aliases && p.aliases[0]) || p.name)}</div></div>
+    </div>`).join('');
+  $('mention-list').querySelectorAll('.mention-item').forEach((el) => {
+    el.addEventListener('mousedown', (ev) => { ev.preventDefault(); pickMention(state.mentions.items[Number(el.dataset.i)]); });
+  });
+}
+function moveMention(dir) {
+  const n = state.mentions.items.length;
+  if (!n) return;
+  state.mentions.idx = (state.mentions.idx + dir + n) % n;
+  $('mention-list').querySelectorAll('.mention-item').forEach((el, i) => {
+    el.classList.toggle('on', i === state.mentions.idx);
+  });
+}
+function hideMentions() {
+  state.mentions.open = false;
+  $('mention-list').classList.add('hidden');
+}
+function pickMention(p) {
+  if (!p) return;
+  const t = $('input');
+  const cur = currentMention();
+  if (!cur) { hideMentions(); return; }
+  const alias = (p.aliases && p.aliases[0]) || p.name;
+  const before = t.value.slice(0, cur.start);
+  const after = t.value.slice(t.selectionStart || 0);
+  const insert = '@' + alias + ' ';
+  t.value = before + insert + after;
+  t.focus();
+  const pos = (before + insert).length;
+  t.selectionStart = t.selectionEnd = pos;
+  hideMentions();
+  autoGrow();
+}
 
 /* ---------- theme ---------- */
 function applyTheme(mode) {
