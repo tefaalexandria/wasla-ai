@@ -19,3 +19,7 @@ enabled = true
 binding = "DB"
 database_name = "wasla-db"
 database_id = "22c5afc2-ef30-45b5-80fb-fe3ccae5e545"
+
+[[kv_namespaces]]
+binding = "WASLA_FILES"
+id = "79e9f14773524701ad7616d1a82a9f2f"
