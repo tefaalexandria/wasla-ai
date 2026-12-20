@@ -8,6 +8,7 @@ const MODELS = [
   {
     id: 'llama',
     name: 'Llama 3.3',
+    aliases: ['llama', 'لاما', 'l'],
     short: 'L',
     color: '#1d9bf0',
     model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
@@ -18,6 +19,7 @@ const MODELS = [
   {
     id: 'gptoss',
     name: 'GPT-OSS 120B',
+    aliases: ['gpt', 'gptoss', 'gpt-oss', 'جيبيتي'],
     short: 'G',
     color: '#10a37f',
     model: '@cf/openai/gpt-oss-120b',
@@ -28,6 +30,7 @@ const MODELS = [
   {
     id: 'qwen',
     name: 'Qwen 3.8',
+    aliases: ['qwen', 'كوين', 'قوين'],
     short: 'Q',
     color: '#7c3aed',
     model: '@cf/qwen/qwen3.8-27b',
@@ -38,6 +41,7 @@ const MODELS = [
   {
     id: 'mistral',
     name: 'Mistral Small',
+    aliases: ['mistral', 'ميسترال'],
     short: 'M',
     color: '#f97316',
     model: '@cf/mistralai/mistral-small-3.1-24b-instruct',
@@ -47,12 +51,13 @@ const MODELS = [
   },
   {
     id: 'gemini',
-    name: 'Gemini Flash',
+    name: 'Gemini 3.5 Lite',
+    aliases: ['gemini', 'جيمناي', 'جيميني'],
     short: '✧',
     color: '#4285f4',
     provider: 'gemini',
-    model: 'gemini-2.5-flash-lite',
-    fallback: ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.0-flash-lite', 'gemini-2.0-flash', 'gemini-3.5-flash-lite'],
+    model: 'gemini-3.5-flash-lite',
+    fallback: ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.8-flash-lite', 'gemini-flash-latest'],
     max_tokens: 900,
     temperature: 0.6,
     persona: 'انت سريع ومركز. بتحب تجاوب بإجابة منظمة قصيرة، وبتقول بصراحة لو السؤال محتاج معلومة ناقصة.',
@@ -143,13 +148,18 @@ async function handleApi(request, url, env, ctx) {
   let m = path.match(/^\/api\/rooms\/([^/]+)$/);
   if (m && method === 'GET') return getRoomFeed(env, me, m[1], Number(url.searchParams.get('after') || 0));
 
+  if (path === '/api/upload' && method === 'POST') return handleUpload(request, env);
+
+  m = path.match(/^\/api\/files\/([^/]+)$/);
+  if (m && method === 'GET') return serveFile(env, m[1]);
+
   m = path.match(/^\/api\/rooms\/([^/]+)\/messages$/);
   if (m && method === 'POST') {
     const body = await readJson(request);
     const text = String(body.text || '').trim().slice(0, MAX_TEXT);
-    if (!text) return json({ error: 'الرسالة فاضية' }, 400);
+    if (!text && !body.attachment) return json({ error: 'الرسالة فاضية' }, 400);
     const replyTo = body.replyTo ? Number(body.replyTo) : null;
-    return json(await sendMessage(env, ctx, me, m[1], text, replyTo));
+    return json(await sendMessage(env, ctx, me, m[1], text, replyTo, body.attachment || null));
   }
 
   m = path.match(/^\/api\/messages\/(\d+)\/retry$/);
@@ -315,7 +325,7 @@ function publicMember(m) {
 }
 
 function publicModel(m) {
-  return { id: m.id, name: m.name, short: m.short, color: m.color, kind: 'model' };
+  return { id: m.id, name: m.name, short: m.short, color: m.color, kind: 'model', aliases: m.aliases || [m.id] };
 }
 
 // ---------- rooms & messages ----------
@@ -370,6 +380,7 @@ function shapeMessage(r) {
     status: r.status,
     error: r.error || null,
     links: links.map((l) => l.url),
+    attachment: parseAtt(r.attachment),
     at: r.created_at,
   };
 }
@@ -381,17 +392,39 @@ async function sweepStale(env, roomId) {
   ).bind(Date.now(), roomId, cut).run();
 }
 
-async function sendMessage(env, ctx, me, roomId, text, replyTo) {
+async function sendMessage(env, ctx, me, roomId, text, replyTo, attachment) {
   const room = await getRoom(env, roomId);
   if (!room) return { error: 'الغرفة مش موجودة' };
   const ids = JSON.parse(room.members || '[]');
   if (!ids.includes(me.id)) return { error: 'انت مش عضو في الغرفة دي' };
-  const modelIds = ids.filter((id) => activeModels(env).some((m) => m.id === id));
+  let modelIds = ids.filter((id) => activeModels(env).some((m) => m.id === id));
+
+  // @mentions decide who answers
+  const mentioned = parseMentions(text, activeModels(env));
+  if (mentioned.length) modelIds = modelIds.filter((id) => mentioned.includes(id));
+
+  let att = null;
+  let attText = '';
+  if (attachment && attachment.key) {
+    const got = await env.WASLA_FILES.getWithMetadata(attachment.key, { type: 'arrayBuffer' });
+    if (got && got.value) {
+      const bytes = got.value;
+      const info = got.metadata || {};
+      att = { key: attachment.key, name: info.name || attachment.name || 'ملف', type: info.type || attachment.type || '', size: bytes.byteLength };
+      if ((att.type || '').startsWith('image/')) {
+        attText = await describeImage(env, bytes, att.type);
+      } else if (isTexty(att.type, att.name)) {
+        attText = new TextDecoder().decode(bytes).slice(0, 12000);
+      } else {
+        attText = '(ملف مش نصي، مش مقروء)';
+      }
+    }
+  }
 
   const now = Date.now();
   const ins = await env.DB.prepare(
-    "INSERT INTO messages (room_id, author_id, author_name, author_color, kind, body, reply_to, status, created_at, updated_at) VALUES (?,?,?,?,?,?,?, 'done', ?, ?)"
-  ).bind(roomId, me.id, me.name || 'عضو', me.color, 'human', text, replyTo, now, now).run();
+    "INSERT INTO messages (room_id, author_id, author_name, author_color, kind, body, reply_to, status, attachment, attachment_text, created_at, updated_at) VALUES (?,?,?,?,?,?,?, 'done', ?, ?, ?, ?)"
+  ).bind(roomId, me.id, me.name || 'عضو', me.color, 'human', text, replyTo, att ? JSON.stringify(att) : null, attText || null, now, now).run();
   const userMsgId = ins.meta.last_row_id;
 
   const pend = [];
@@ -511,6 +544,12 @@ function buildMessages(room, model, history, userMsg, links, names) {
     if (q) last += `(ردًا على [${q.author_name}]: "${String(q.body).slice(0, 300)}")\n\n`;
   }
   last += `[${senderName}]: ` + String(userMsg.body || '').trim();
+  if (userMsg.attachment_text) {
+    const a = parseAtt(userMsg.attachment) || {};
+    last += (a.type || '').startsWith('image/')
+      ? `\n\n---\n[الصورة اللي بعتها "${a.name || 'صورة'}"] وصفها: ${String(userMsg.attachment_text).slice(0, 3000)}`
+      : `\n\n---\n[محتوى الملف "${a.name || 'ملف'}"]\n${String(userMsg.attachment_text).slice(0, 9000)}`;
+  }
   if (links.length) {
     last += '\n\n---\nمحتوى اللينكات اللي في الرسالة:\n' + links
       .map((l) => `[${l.url}]\n${(l.title ? l.title + '\n' : '') + l.text}`)
@@ -650,7 +689,112 @@ function decodeEntities(s) {
     .replace(/&([a-z]+|#\d+);/gi, (all, k) => (map[k.toLowerCase()] !== undefined ? map[k.toLowerCase()] : all));
 }
 
+
+// ---------- files ----------
+
+const MAX_UPLOAD = 10 * 1024 * 1024;
+
+async function handleUpload(request, env) {
+  const form = await request.formData();
+  const file = form.get('file');
+  if (!file || typeof file === 'string') return json({ error: 'مفيش ملف' }, 400);
+  if (file.size > MAX_UPLOAD) return json({ error: 'الملف أكبر من ١٠ ميجا' }, 413);
+  const key = randHex(16);
+  const buf = await file.arrayBuffer();
+  await env.WASLA_FILES.put(key, buf, {
+    metadata: { name: file.name || 'file', type: file.type || 'application/octet-stream' },
+  });
+  return json({ ok: true, key, name: file.name || 'file', type: file.type || '', size: file.size, url: '/api/files/' + key });
+}
+
+async function serveFile(env, key) {
+  const got = await env.WASLA_FILES.getWithMetadata(key, { type: 'arrayBuffer' });
+  if (!got || !got.value) return new Response('مش موجود', { status: 404 });
+  const meta = got.metadata || {};
+  return new Response(got.value, {
+    headers: {
+      'content-type': meta.type || 'application/octet-stream',
+      'cache-control': 'private, max-age=86400',
+      'content-disposition': 'inline; filename="' + encodeURIComponent(meta.name || 'file') + '"',
+    },
+  });
+}
+
+function parseAtt(raw) {
+  if (!raw) return null;
+  try {
+    const a = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (!a || !a.key) return null;
+    return { ...a, url: '/api/files/' + a.key };
+  } catch { return null; }
+}
+
+function isTexty(type, name) {
+  const t = String(type || '');
+  if (t.startsWith('text/')) return true;
+  if (/json|xml|csv|javascript|typescript|yaml|x-sh|sql|html/.test(t)) return true;
+  return /\.(txt|md|csv|json|js|ts|py|html|css|xml|yml|yaml|sql|log|sh|ini|env)$/i.test(String(name || ''));
+}
+
+function toBase64(bytes) {
+  const arr = new Uint8Array(bytes);
+  let bin = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < arr.length; i += chunk) {
+    bin += String.fromCharCode.apply(null, arr.subarray(i, i + chunk));
+  }
+  return btoa(bin);
+}
+
+async function describeImage(env, bytes, mime) {
+  if (!env.GEMINI_API_KEY) return '(صورة، ومفيش موديل بيشوف الصور دلوقتي)';
+  try {
+    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+      signal: AbortSignal.timeout(20000),
+      body: JSON.stringify({
+        contents: [{
+          role: 'user',
+          parts: [
+            { text: 'وصف تفصيلي بالعربي المصري للصورة دي في ٤ سطور: إيه اللي فيها، أي نصوص أو أرقام مكتوبة، وأي تفاصيل مهمة. من غير مقدمات.' },
+            { inline_data: { mime_type: mime || 'image/jpeg', data: toBase64(bytes) } },
+          ],
+        }],
+        generationConfig: { temperature: 0.2, maxOutputTokens: 400 },
+      }),
+    });
+    if (!res.ok) return '(اتعذر قراءة الصورة)';
+    const j = await res.json();
+    const text = ((j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || [])
+      .map((p) => p.text || '').join('').trim();
+    return text || '(اتعذر قراءة الصورة)';
+  } catch {
+    return '(اتعذر قراءة الصورة)';
+  }
+}
+
+// ---------- mentions ----------
+
+function parseMentions(text, models) {
+  const found = [];
+  const re = /@([\p{L}\p{N}_\-\.]+)/gu;
+  let m;
+  const hay = String(text || '');
+  while ((m = re.exec(hay)) !== null) {
+    const token = m[1].toLowerCase().replace(/[.\-]+$/, '');
+    for (const model of models) {
+      const names = [model.id, ...(model.aliases || [])].map((x) => String(x).toLowerCase());
+      if (names.includes(token) || names.some((n) => n.replace(/[\s-]/g, '') === token)) {
+        if (!found.includes(model.id)) found.push(model.id);
+      }
+    }
+  }
+  return found;
+}
+
 // ---------- helpers ----------
+
 
 function json(obj, status = 200) {
   return new Response(JSON.stringify(obj), {
