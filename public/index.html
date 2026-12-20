@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#075e54" />
+<title>Wasla AI</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23075e54'/%3E%3Ctext x='32' y='44' font-size='34' text-anchor='middle' fill='%23fff' font-family='sans-serif'%3Eو%3C/text%3E%3C/svg%3E" />
+<link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+
+<section id="login" class="login">
+  <div class="login-card">
+    <div class="logo-big">و</div>
+    <h1>Wasla AI</h1>
+    <p class="sub">غرفة واحدة، كل الموديلات معاك.</p>
+    <form id="login-form" autocomplete="off">
+      <input id="code" type="text" inputmode="text" placeholder="كود الغرفة" aria-label="كود الغرفة" />
+      <button type="submit" id="login-btn">دخول</button>
+    </form>
+    <div id="login-err" class="login-err"></div>
+  </div>
+</section>
+
+<section id="app" class="app hidden">
+  <aside class="sidebar" id="sidebar">
+    <header class="side-head">
+      <div class="brand-mini"><span class="dot">و</span> Wasla AI</div>
+      <button id="theme" class="icon-btn" title="الوضع الليلي" aria-label="الوضع الليلي">🌙</button>
+      <button id="new-room" class="icon-btn" title="غرفة جديدة" aria-label="غرفة جديدة">+</button>
+    </header>
+    <div class="search-wrap">
+      <input id="search" placeholder="ابحث في الغرف" aria-label="بحث" />
+    </div>
+    <div id="room-list" class="room-list"></div>
+    <div class="side-foot">الموديلات شغالة مجانًا على Workers AI</div>
+  </aside>
+
+  <main class="chat" id="chat">
+    <div class="empty-state" id="empty-state">
+      <div class="logo-big small">و</div>
+      <h2>اختار غرفة تبدأ</h2>
+      <p>كل غرفة فيها شوية موديلات بيردوا مع بعض على رسايلك.</p>
+    </div>
+
+    <div class="chat-inner hidden" id="chat-inner">
+      <header class="chat-head">
+        <button id="back" class="icon-btn only-mobile" aria-label="رجوع">‹</button>
+        <div class="room-av" id="room-av"></div>
+        <div class="chat-title">
+          <div id="room-name">—</div>
+          <div id="room-members" class="members">—</div>
+        </div>
+        <button id="theme2" class="icon-btn only-mobile" title="الوضع الليلي" aria-label="الوضع الليلي">🌙</button>
+      </header>
+
+      <div id="messages" class="messages"></div>
+
+      <div id="reply-bar" class="reply-bar hidden">
+        <div class="reply-strip"></div>
+        <div class="reply-body">
+          <div id="reply-author"></div>
+          <div id="reply-text"></div>
+        </div>
+        <button id="reply-cancel" class="icon-btn" aria-label="إلغاء">✕</button>
+      </div>
+
+      <footer class="composer">
+        <textarea id="input" rows="1" placeholder="اكتب رسالة…" aria-label="رسالة"></textarea>
+        <button id="send" class="send" aria-label="إرسال">
+          <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M2.01 21 23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+        </button>
+      </footer>
+    </div>
+  </main>
+</section>
+
+<div id="modal" class="modal hidden">
+  <div class="modal-card">
+    <h3>غرفة جديدة</h3>
+    <input id="room-name-input" placeholder="اسم الغرفة" />
+    <div class="pick-label">الموديلات في الغرفة</div>
+    <div id="model-picks" class="model-picks"></div>
+    <div class="modal-actions">
+      <button class="ghost" id="modal-cancel">إلغاء</button>
+      <button id="modal-create">إنشاء</button>
+    </div>
+  </div>
+</div>
+
+<script src="/app.js"></script>
+</body>
+</html>
