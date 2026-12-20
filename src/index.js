@@ -101,6 +101,10 @@ async function handleApi(request, url, env, ctx) {
 
   if (path === '/api/login' && method === 'POST') return login(request, url, env);
 
+  // files are served on an unguessable key, so <img> tags work without a header
+  const fileMatch = path.match(/^\/api\/files\/([^/]+)$/);
+  if (fileMatch && method === 'GET') return serveFile(env, fileMatch[1]);
+
   const me = await auth(env, request);
   if (!me) return json({ error: 'محتاج كود الدخول' }, 401);
 
@@ -150,8 +154,6 @@ async function handleApi(request, url, env, ctx) {
 
   if (path === '/api/upload' && method === 'POST') return handleUpload(request, env);
 
-  m = path.match(/^\/api\/files\/([^/]+)$/);
-  if (m && method === 'GET') return serveFile(env, m[1]);
 
   m = path.match(/^\/api\/rooms\/([^/]+)\/messages$/);
   if (m && method === 'POST') {
@@ -701,9 +703,10 @@ async function handleUpload(request, env) {
   if (file.size > MAX_UPLOAD) return json({ error: 'الملف أكبر من ١٠ ميجا' }, 413);
   const key = randHex(16);
   const buf = await file.arrayBuffer();
-  await env.WASLA_FILES.put(key, buf, {
-    metadata: { name: file.name || 'file', type: file.type || 'application/octet-stream' },
-  });
+  const name = file.name || 'file';
+  let type = file.type || '';
+  if (!type || type === 'application/octet-stream') type = guessType(name);
+  await env.WASLA_FILES.put(key, buf, { metadata: { name, type } });
   return json({ ok: true, key, name: file.name || 'file', type: file.type || '', size: file.size, url: '/api/files/' + key });
 }
 
@@ -718,6 +721,15 @@ async function serveFile(env, key) {
       'content-disposition': 'inline; filename="' + encodeURIComponent(meta.name || 'file') + '"',
     },
   });
+}
+
+function guessType(name) {
+  const ext = String(name || '').toLowerCase().split('.').pop();
+  const map = {
+    png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp',
+    pdf: 'application/pdf', txt: 'text/plain', md: 'text/markdown', csv: 'text/csv', json: 'application/json',
+  };
+  return map[ext] || 'application/octet-stream';
 }
 
 function parseAtt(raw) {
