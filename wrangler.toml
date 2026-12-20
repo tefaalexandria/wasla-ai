@@ -1,5 +1,5 @@
 name = "wasla-ai"
-main = "src/index.js"
+main = "src/mojlis.js"
 compatibility_date = "2026-12-01"
 workers_dev = true
 
@@ -11,6 +11,9 @@ run_worker_first = ["/api/*"]
 
 [ai]
 binding = "AI"
+
+[vars]
+MOJLIS_ROOM = "r_a5da9e8910b960de"
 
 [observability]
 enabled = true
