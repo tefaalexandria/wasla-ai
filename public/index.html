@@ -66,8 +66,16 @@
         <button id="reply-cancel" class="icon-btn" aria-label="إلغاء">✕</button>
       </div>
 
+      <div id="attach-bar" class="attach-bar hidden">
+        <div id="att-preview" class="att-preview"></div>
+        <button id="att-cancel" class="icon-btn" aria-label="شيل الملف">✕</button>
+      </div>
+      <div id="mention-list" class="mention-list hidden"></div>
+
       <footer class="composer">
-        <textarea id="input" rows="1" placeholder="اكتب رسالة…" aria-label="رسالة"></textarea>
+        <button id="attach" class="icon-btn attach-btn" title="ارفع صورة أو ملف" aria-label="ارفع صورة أو ملف">📎</button>
+        <input id="file-input" type="file" class="hidden" />
+        <textarea id="input" rows="1" placeholder="اكتب رسالة… اكتب @ لمنشن موديل" aria-label="رسالة"></textarea>
         <button id="send" class="send" aria-label="إرسال">
           <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M2.01 21 23 12 2.01 3 2 10l15 2-15 2z"/></svg>
         </button>
