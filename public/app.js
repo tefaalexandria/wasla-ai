@@ -3,15 +3,19 @@ const $ = (id) => document.getElementById(id);
 
 const state = {
   code: localStorage.getItem('wasla_code') || '',
+  me: null,
   models: [],
+  humans: [],
   rooms: [],
   room: null,
+  roomMembers: [],
   messages: [],
   replyTo: null,
   poll: null,
   lastKey: '',
   sending: false,
   filter: '',
+  invite: null,
 };
 
 /* ---------- api ---------- */
@@ -32,6 +36,20 @@ async function api(path, opts = {}) {
 }
 
 /* ---------- auth ---------- */
+async function doLogin(code) {
+  const res = await api('/login', { method: 'POST', body: { code } });
+  state.code = code;
+  localStorage.setItem('wasla_code', code);
+  state.me = res.me;
+  state.models = res.models || [];
+  state.humans = res.humans || [];
+  if (res.needsName) {
+    showNamePrompt();
+  } else {
+    await boot();
+  }
+}
+
 $('login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const code = $('code').value.trim();
@@ -39,11 +57,7 @@ $('login-form').addEventListener('submit', async (e) => {
   $('login-btn').disabled = true;
   $('login-err').textContent = '';
   try {
-    const res = await api('/login', { method: 'POST', body: { code } });
-    state.code = code;
-    localStorage.setItem('wasla_code', code);
-    state.models = res.models;
-    await boot();
+    await doLogin(code);
   } catch (err) {
     $('login-err').textContent = err.message === 'unauthorized' ? 'الكود غلط' : err.message;
   } finally {
@@ -51,9 +65,34 @@ $('login-form').addEventListener('submit', async (e) => {
   }
 });
 
+function showNamePrompt() {
+  $('login').classList.add('hidden');
+  $('name-modal').classList.remove('hidden');
+  $('name-input').value = '';
+  setTimeout(() => $('name-input').focus(), 100);
+}
+
+$('name-save').addEventListener('click', async () => {
+  const name = $('name-input').value.trim();
+  if (!name) { $('name-err').textContent = 'اكتب اسمك'; return; }
+  $('name-save').disabled = true;
+  try {
+    const res = await api('/me', { method: 'POST', body: { name } });
+    state.me = res.me;
+    $('name-modal').classList.add('hidden');
+    await boot();
+  } catch (err) {
+    $('name-err').textContent = err.message;
+  } finally {
+    $('name-save').disabled = false;
+  }
+});
+$('name-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('name-save').click(); });
+
 function logout() {
   localStorage.removeItem('wasla_code');
   state.code = '';
+  state.me = null;
   stopPoll();
   $('app').classList.add('hidden');
   $('login').classList.remove('hidden');
@@ -61,11 +100,19 @@ function logout() {
 
 async function boot() {
   $('login').classList.add('hidden');
+  $('name-modal').classList.add('hidden');
   $('app').classList.remove('hidden');
+  $('me-line').textContent = (state.me.name || '') + ' · ' + (state.me.is_owner ? 'أونر' : 'عضو');
   const data = await api('/rooms');
   state.models = data.models || state.models;
+  state.humans = data.humans || state.humans;
+  state.me = data.me || state.me;
   state.rooms = data.rooms || [];
   if (!state.rooms.length) {
+    if (!state.me.is_owner) {
+      $('room-list').innerHTML = '<div style="padding:24px;text-align:center;color:#667781;font-size:13px">مفيش غرف لسه. استنى الأونر يضيفك.</div>';
+      return;
+    }
     const created = await api('/rooms', { method: 'POST', body: { name: 'غرفة أحمد', members: state.models.map((m) => m.id) } });
     state.rooms = [created.room];
   }
@@ -91,13 +138,15 @@ function dayOf(ts) {
     return new Intl.DateTimeFormat('ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(ts));
   } catch { return ''; }
 }
-function modelOf(id) { return state.models.find((m) => m.id === id) || { name: id, short: '?', color: '#888' }; }
-function avatar(model, cls = '') {
-  return `<div class="avatar ${cls}" style="background:${model.color}">${esc(model.short || model.name[0])}</div>`;
+function person(id) {
+  return state.models.find((m) => m.id === id)
+    || state.humans.find((h) => h.id === id)
+    || state.roomMembers.find((m) => m.id === id)
+    || { id, name: id, color: '#667781', short: '?' };
 }
-function groupAvatar(members, cls = '') {
-  const first = modelOf(members[0]);
-  return `<div class="avatar group ${cls}"><span class="mini">${esc(first.short)}</span></div>`;
+function avatar(p, cls = '') {
+  const bg = p.color || '#667781';
+  return `<div class="avatar ${cls}" style="background:${bg}">${esc(p.short || (p.name || '?')[0])}</div>`;
 }
 
 /* ---------- room list ---------- */
@@ -109,8 +158,9 @@ function renderRooms() {
     const preview = r.last_body
       ? `<b>${esc(r.last_author)}:</b> ${esc(r.last_body.slice(0, 70))}`
       : 'لسه مفيش رسايل';
+    const first = person(r.members[0]);
     return `<div class="room-item ${state.room && state.room.id === r.id ? 'active' : ''}" data-room="${r.id}">
-      ${groupAvatar(r.members)}
+      <div class="avatar group"><span class="mini">${esc(first.short || 'و')}</span></div>
       <div class="txt">
         <div class="top"><span class="nm">${esc(r.name)}</span><span class="tm">${r.last_at ? timeOf(r.last_at) : ''}</span></div>
         <div class="pv">${preview}</div>
@@ -150,7 +200,7 @@ async function openRoom(id) {
 
 function renderHead() {
   const room = state.room;
-  const members = room.members.map(modelOf);
+  const members = room.members.map(person);
   $('room-name').textContent = room.name;
   $('room-members').textContent = members.map((m) => m.name).join(' · ');
   $('room-av').innerHTML = members.slice(0, 3).map((m) => avatar(m)).join('');
@@ -161,12 +211,15 @@ async function refresh() {
   if (!state.room) return;
   const data = await api('/rooms/' + state.room.id);
   state.room = { ...state.room, ...data.room };
+  state.roomMembers = data.members || [];
+  if (data.me) state.me = data.me;
   state.messages = data.messages || [];
   const key = state.messages.map((m) => m.id + ':' + m.status + ':' + m.body.length).join('|');
   if (key !== state.lastKey) {
     state.lastKey = key;
     renderMessages();
     syncRoomPreview();
+    renderHead();
   }
 }
 
@@ -203,11 +256,12 @@ function renderMessages() {
 }
 
 function bubble(m, byId) {
-  const out = m.kind === 'user';
-  const model = modelOf(m.author_id);
+  const out = state.me && m.author_id === state.me.id;
+  const p = person(m.author_id);
+  const color = m.author_color || p.color;
   const quoted = m.reply_to && byId.get(m.reply_to) ? byId.get(m.reply_to) : null;
+  const qColor = quoted ? (quoted.author_color || person(quoted.author_id).color) : '#128c7e';
 
-  const qColor = quoted ? modelOf(quoted.author_id).color : '#128c7e';
   let inner = '';
   if (!out) inner += `<div class="who">${esc(m.author_name)}</div>`;
   if (quoted) {
@@ -229,8 +283,8 @@ function bubble(m, byId) {
 
   return `<div class="msg ${out ? 'out' : 'in'}">
     <div class="row">
-      ${out ? '' : avatar(model, 'sm')}
-      <div class="bubble" style="--mc:${model.color}">${inner}</div>
+      ${out ? '' : avatar({ ...p, color }, 'sm')}
+      <div class="bubble" style="--mc:${color}">${inner}</div>
       <button class="reply-btn" data-reply="${m.id}" title="رد">↩</button>
     </div>
   </div>`;
@@ -305,8 +359,74 @@ function stopPoll() {
   state.poll = null;
 }
 
+/* ---------- members ---------- */
+$('open-members').addEventListener('click', openMembers);
+$('members-close').addEventListener('click', () => $('members').classList.add('hidden'));
+
+async function openMembers() {
+  if (!state.room) return;
+  const data = await api('/rooms/' + state.room.id + '/members');
+  state.roomMembers = data.members || [];
+  const me = data.me || state.me;
+  $('invite-box').classList.add('hidden');
+  $('invite-err').textContent = '';
+  $('new-invite').classList.toggle('hidden', !me.is_owner);
+  $('member-list').innerHTML = state.roomMembers.map((m) => {
+    const role = m.id === me.id ? 'أنت' : m.kind === 'model' ? 'موديل' : m.is_owner ? 'أونر' : 'عضو';
+    const canRemove = me.is_owner && m.id !== me.id;
+    return `<div class="member-row">
+      ${avatar(m, 'sm')}
+      <div class="m-txt"><div class="m-name">${esc(m.name)}</div><div class="m-role">${role}</div></div>
+      ${canRemove ? `<button class="ghost sm danger" data-remove="${m.id}">شيل</button>` : ''}
+    </div>`;
+  }).join('');
+  $('member-list').querySelectorAll('[data-remove]').forEach((b) => {
+    b.addEventListener('click', () => removeMember(b.dataset.remove));
+  });
+  $('members').classList.remove('hidden');
+}
+
+async function removeMember(id) {
+  try {
+    await api('/rooms/' + state.room.id + '/members/' + id, { method: 'DELETE' });
+    await refresh();
+    await openMembers();
+    renderRooms();
+  } catch (err) {
+    $('invite-err').textContent = err.message;
+  }
+}
+
+$('new-invite').addEventListener('click', async () => {
+  if (!state.room) return;
+  $('new-invite').disabled = true;
+  try {
+    const res = await api('/rooms/' + state.room.id + '/invites', { method: 'POST', body: {} });
+    state.invite = res.invite;
+    $('invite-link').value = res.invite.link;
+    $('invite-code').textContent = res.invite.code;
+    $('invite-box').classList.remove('hidden');
+  } catch (err) {
+    $('invite-err').textContent = err.message;
+  } finally {
+    $('new-invite').disabled = false;
+  }
+});
+
+$('copy-invite').addEventListener('click', async () => {
+  const v = $('invite-link').value;
+  try {
+    await navigator.clipboard.writeText(v);
+    $('copy-invite').textContent = 'اتنسخ ✓';
+    setTimeout(() => { $('copy-invite').textContent = 'نسخ'; }, 1500);
+  } catch {
+    $('invite-link').select();
+  }
+});
+
 /* ---------- new room ---------- */
 $('new-room').addEventListener('click', () => {
+  if (!state.me || !state.me.is_owner) return;
   $('room-name-input').value = '';
   $('model-picks').innerHTML = state.models.map((m) => `
     <label class="pick on" data-id="${m.id}">
@@ -363,11 +483,18 @@ applyTheme(localStorage.getItem('wasla_theme') || (window.matchMedia && window.m
 
 /* ---------- start ---------- */
 (async function init() {
+  const joinCode = new URLSearchParams(location.search).get('code');
+  if (joinCode) {
+    $('code').value = joinCode;
+    history.replaceState({}, '', location.pathname);
+    try { await doLogin(joinCode); return; } catch (err) {
+      $('login-err').textContent = err.message === 'unauthorized' ? 'اللينك مش شغال أو استخدم قبل كده' : err.message;
+      return;
+    }
+  }
   if (!state.code) return;
   try {
-    const res = await api('/login', { method: 'POST', body: { code: state.code } });
-    state.models = res.models;
-    await boot();
+    await doLogin(state.code);
   } catch {
     logout();
   }
